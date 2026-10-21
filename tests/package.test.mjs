@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { generatePrompt } from '../src/generator.js';
+import { SHAPE } from '../src/promptRules.js';
+const read = path => readFile(new URL(path, import.meta.url), 'utf8');
+test('installable formats contain the same small, parseable runtime and notices', async () => {
+  const js = await read('../dist/extension.js');
+  const manifest = JSON.parse(await read('../dist/manifest.json'));
+  const standalone = JSON.parse(await read('../dist/nai-character-prompt.marinara-extension.json'));
+  assert.ok(Buffer.byteLength(js) < 100_000);
+  assert.equal(manifest.kind, 'marinara.personal-extension');
+  assert.deepEqual(manifest.config.capabilities, ['full_page_access']);
+  assert.equal(manifest.config.jsPath, 'extension.js');
+  assert.equal(standalone.config.js, js);
+  assert.equal(standalone.config.version, JSON.parse(await read('../package.json')).version);
+  assert.ok(js.includes(await read('../LICENSE')));
+  assert.ok(js.includes(await read('../THIRD_PARTY_NOTICES.md')));
+  assert.doesNotThrow(() => new Function('marinara', js));
+});
+test('generation payload contains only the selected source and the intermediate draft', async () => {
+  const calls = [], value = structuredClone(SHAPE);
+  value.appearance.hair = [{ value: 'long hair', evidence: '긴 머리' }];
+  const source = { description: '긴 머리', appearance: '', name: 'Not sent', comment: 'Not sent' };
+  const adapter = { generate: async (id, messages) => { calls.push({ id, messages }); return JSON.stringify(value); } };
+  assert.equal((await generatePrompt(adapter, 'chosen', source)).prompt, 'long hair');
+  assert.deepEqual(Object.keys(JSON.parse(calls[0].messages[1].content)), ['source']);
+  assert.deepEqual(Object.keys(JSON.parse(calls[1].messages[1].content)).sort(), ['draft', 'source', 'task']);
+  assert.ok(calls.every(c => c.id === 'chosen'));
+  assert.deepEqual(JSON.parse(calls[1].messages[1].content).source, { description: '긴 머리', appearance: '' });
+});
