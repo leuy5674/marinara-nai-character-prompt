@@ -20,7 +20,11 @@ try {
     window.marinara = { onCleanup: fn => fx.cleanups.push(fn), async fetch(path, options) {
       fx.requests.push({ path, method: options.method, body: options.body });
       const respond = data => new Response(JSON.stringify(data));
-      if (path === '/api/characters?includeBuiltIn=true') return respond(fx.emptyList ? [] : Object.entries(fx.cards).map(([id, row]) => ({ id, ...row })));
+      if (path.startsWith('/api/characters?includeBuiltIn=true&limit=100&offset=')) {
+        const offset = Number(new URL(path, 'http://test').searchParams.get('offset'));
+        const rows = fx.emptyList ? [] : Object.entries(fx.cards).map(([id, row]) => ({ id, ...row }));
+        return respond({ items: rows.slice(offset, offset + 2), limit: 2, offset, hasMore: offset + 2 < rows.length });
+      }
       if (path === '/api/characters/personas/list') return respond([{ id: 'a', name: '같은 ID의 페르소나', comment: '여행자' }]);
       if (path === '/api/characters/personas/a') return respond({ name: '같은 ID의 페르소나', description: 'boy, green eyes', appearance: '', personality: 'UNRELATED_SECRET' });
       if (path === '/api/connections') return respond(fx.noConnection ? [] : [{ id: 'main', name: 'Main', isDefault: true }, { id: 'alt', name: 'Other LLM', model: 'test-model', provider: 'custom' }, { id: 'image', name: 'Image', provider: 'image_generation' }]);
@@ -104,7 +108,7 @@ try {
   await page.screenshot({ path: fileURLToPath(new URL('artifacts/mobile.png', import.meta.url)) });
   assert.equal(await page.evaluate(() => JSON.stringify(fx.cards)), original);
   const requests = await page.evaluate(() => fx.requests);
-  assert.ok(requests.every(r => ['/api/characters?includeBuiltIn=true', '/api/connections', '/api/characters/personas/list', '/api/characters/personas/a', '/api/generate/raw', '/api/generate/raw/abort'].includes(r.path) || /^\/api\/characters\/(a|b|empty)$/.test(r.path)));
+  assert.ok(requests.every(r => ['/api/characters?includeBuiltIn=true&limit=100&offset=0', '/api/characters?includeBuiltIn=true&limit=100&offset=2', '/api/connections', '/api/characters/personas/list', '/api/characters/personas/a', '/api/generate/raw', '/api/generate/raw/abort'].includes(r.path) || /^\/api\/characters\/(a|b|empty)$/.test(r.path)));
   assert.ok(requests.filter(r => r.method !== 'GET').every(r => r.path.startsWith('/api/generate/raw')));
   await page.evaluate(() => { fx.delay = 10000; }); await generate.click();
   await page.evaluate(() => { fx.cleanups.forEach(fn => fn()); });

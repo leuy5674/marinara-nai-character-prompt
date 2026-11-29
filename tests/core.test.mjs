@@ -82,7 +82,7 @@ test('API allowlist, CSRF, same-origin and original immutability', async () => {
   } });
   assert.equal((await api.listCharacters())[0].name, 'A'); await api.readCharacter('a/b'); await api.connection(); await api.generate('llm', [{ role: 'user', content: 'test' }]);
   assert.equal(JSON.stringify(card), original);
-  assert.deepEqual(requests.map(x => x.path), ['/api/characters?includeBuiltIn=true', '/api/characters/a%2Fb', '/api/connections', '/api/generate/raw']);
+  assert.deepEqual(requests.map(x => x.path), ['/api/characters?includeBuiltIn=true&limit=100&offset=0', '/api/characters/a%2Fb', '/api/connections', '/api/generate/raw']);
   const post = requests.at(-1).options; assert.equal(post.headers['x-marinara-csrf'], '1'); assert.equal(post.credentials, 'same-origin'); assert.equal(JSON.parse(post.body).streaming, false);
 });
 test('HTTP and empty generation errors are clear', async () => {
@@ -119,4 +119,31 @@ test('persona list/detail API uses comment and top-level fields with escaped IDs
   assert.deepEqual(await adapter.listPersonas(), [{ id: 'p/a', name: 'P', label: 'P (Title)' }]);
   assert.deepEqual(await adapter.readPersona('p/a'), { name: 'P', description: 'D', appearance: 'A' });
   assert.deepEqual(paths, ['/api/characters/personas/list', '/api/characters/personas/p%2Fa']);
+});
+
+
+test('2.5.3 pages drain fully, preserve labels and only read selected details', async () => {
+  const paths = [];
+  const api = createMarinaraAdapter({ fetch: async (path, options) => {
+    paths.push(path); assert.equal(options.method, 'GET');
+    const offset = Number(new URL(path, 'http://test').searchParams.get('offset'));
+    return new Response(JSON.stringify({items: Array.from({length: offset === 200 ? 5 : 100}, (_,i)=>({id:String(offset+i), comment:'title', data:JSON.stringify({name:'Card '+(offset+i)})})), limit:100,offset,hasMore:offset<200}));
+  }});
+  const rows = await api.listCharacters();
+  assert.equal(rows.length,205); assert.equal(rows[204].label,'Card 204 (title)');
+  assert.deepEqual(paths.map(p=>new URL(p,'http://test').searchParams.get('offset')),['0','100','200']);
+});
+test('empty, malformed, repeated, failed and cancelled pages are handled', async () => {
+  const respond = value => new Response(JSON.stringify(value));
+  assert.deepEqual(await createMarinaraAdapter({fetch:async()=>respond({items:[],limit:100,offset:0,hasMore:false})}).listCharacters(),[]);
+  for (const value of [{items:[]}, {items:[],limit:100,offset:0,hasMore:true}, {items:[],limit:0,offset:0,hasMore:true}]) {
+    await assert.rejects(createMarinaraAdapter({fetch:async()=>respond(value)}).listCharacters());
+  }
+  let calls=0;
+  await assert.rejects(createMarinaraAdapter({fetch:async()=>++calls===1?respond({items:[{id:'a',name:'A'}],limit:1,offset:0,hasMore:true}):new Response('',{status:500})}).listCharacters());
+  calls=0;
+  await assert.rejects(createMarinaraAdapter({fetch:async()=>respond({items:[{id:'a'}],limit:1,offset:calls++,hasMore:true})}).listCharacters(),/다음 페이지/);
+  const controller=new AbortController();calls=0;
+  await assert.rejects(createMarinaraAdapter({fetch:async()=>{calls++;controller.abort();return respond({items:[],limit:100,offset:0,hasMore:false});}}).listCharacters(controller.signal));
+  assert.equal(calls,1);
 });

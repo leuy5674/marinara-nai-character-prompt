@@ -14,7 +14,7 @@ Marinara Engine의 캐릭터 또는 페르소나에서 외형 정보를 읽어 N
 
 1. Marinara 서버 `.env`에 `ENABLE_EXTERNAL_EXTENSIONS=true`를 설정하고 재시작합니다.
 2. Settings → Advanced → Danger Zone → Allow third-party extension imports를 켭니다.
-3. GitHub Releases에서 **nai-character-prompt-v1.3.0.zip**을 받아 Settings → Addons → External Extensions에서 가져옵니다. GitHub가 자동으로 제공하는 Source code ZIP은 설치 파일이 아닙니다.
+3. GitHub Releases에서 **nai-character-prompt-v1.3.1.zip**을 받아 Settings → Addons → External Extensions에서 가져옵니다. GitHub가 자동으로 제공하는 Source code ZIP은 설치 파일이 아닙니다.
 4. Full page access 권한과 코드를 확인하고 새 버전의 hash를 승인·활성화합니다. 원격 접속에서는 Marinara의 Admin Access 설정이 필요할 수 있습니다.
 5. 오른쪽 아래 **NAI Prompt**를 열어 대상과 LLM 연결을 선택하고 **프롬프트 생성**을 누릅니다.
 
@@ -65,8 +65,14 @@ Marinara v2.5.1 공식 소스의 API 형식을 기준으로 확인했습니다. 
 
 ## GitHub 배포
 
-이 프로젝트 폴더를 저장소의 루트로 사용하세요. `npm run package` 후 `release/nai-character-prompt-v1.3.0.zip`을 GitHub Release의 설치용 첨부 파일로 올리면 됩니다. `release/nai-character-prompt-v1.3.0-source.zip`은 소스 공유용입니다. 패키징은 명시한 파일만 포함합니다. GitHub Actions는 빌드·테스트를 수행하며 Release를 자동으로 게시하지 않습니다.
+이 프로젝트 폴더를 저장소의 루트로 사용하세요. `npm run package` 후 `release/nai-character-prompt-v1.3.1.zip`을 GitHub Release의 설치용 첨부 파일로 올리면 됩니다. `release/nai-character-prompt-v1.3.1-source.zip`은 소스 공유용입니다. 패키징은 명시한 파일만 포함합니다. GitHub Actions는 빌드·테스트를 수행하며 Release를 자동으로 게시하지 않습니다.
 
 ## 라이선스
 
 MIT. [LICENSE](LICENSE)와 재사용 코드의 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)를 함께 유지해주세요.
+
+## Marinara 2.5.3 호환 업데이트
+
+캐릭터 목록의 페이지 응답(items, limit, offset, hasMore)을 끝까지 읽습니다. 이전 배열 응답도 지원합니다. 캐릭터 내용은 선택 후 개별 조회하며 원본과 채팅을 수정하지 않습니다.
+
+2.5.3 공식 소스와 모의 API 기반 테스트를 통과했으며, 사용자 환경에서도 작동 확인을 받았습니다.

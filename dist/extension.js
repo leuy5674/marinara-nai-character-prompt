@@ -165,12 +165,31 @@ function createMarinaraAdapter(marinara) {
   }
   return {
     async listCharacters(signal) {
-      const rows = await request('/characters?includeBuiltIn=true', undefined, signal);
-      if (!Array.isArray(rows)) throw new Error('캐릭터 목록 형식이 올바르지 않습니다.');
-      return rows.map(row => {
-        let name; try { name = characterFields(row).name; } catch { name = ''; }
-        return { id: row.id, name: name || row.name || '이름 없는 캐릭터', label: sourceLabel(name || row.name, row.comment, '이름 없는 캐릭터') };
-      });
+      const characters = new Map();
+      let offset = 0;
+      while (true) {
+        signal?.throwIfAborted();
+        const page = await request(`/characters?includeBuiltIn=true&limit=100&offset=${offset}`, undefined, signal);
+        signal?.throwIfAborted();
+        // Marinara 2.5.3 always returns a bounded page; older hosts may return an array.
+        const legacy = Array.isArray(page);
+        const rows = legacy ? page : page?.items;
+        if (!Array.isArray(rows) || (!legacy && (typeof page.hasMore !== 'boolean' ||
+          page.offset !== offset || !Number.isSafeInteger(page.limit) || page.limit <= 0 || rows.length > page.limit))) {
+          throw new Error('캐릭터 목록 형식이 올바르지 않습니다.');
+        }
+        const before = characters.size;
+        for (const row of rows) {
+          if (!row || typeof row.id !== 'string' || !row.id) throw new Error('캐릭터 목록 형식이 올바르지 않습니다.');
+          let name; try { name = characterFields(row).name; } catch { name = ''; }
+          characters.set(row.id, { id: row.id, name: name || row.name || '이름 없는 캐릭터', label: sourceLabel(name || row.name, row.comment, '이름 없는 캐릭터') });
+        }
+        if (legacy || !page.hasMore) return [...characters.values()];
+        if (!rows.length || characters.size === before || !Number.isSafeInteger(offset + page.limit)) {
+          throw new Error('캐릭터 목록의 다음 페이지를 불러올 수 없습니다. 다시 열어주세요.');
+        }
+        offset += page.limit;
+      }
     },
     async listPersonas(signal) {
       const rows = await request('/characters/personas/list', undefined, signal);
